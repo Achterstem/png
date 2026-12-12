@@ -5,15 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ANIMaker</title>
     <link rel="icon" type="image/svg+xml" href="pngicon.svg" sizes="any">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/1.0.11/pako.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/gh/photopea/UPNG.js@latest/UPNG.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/dist/gifuct-js.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.min.js"></script>
-    <script type="module">
-        import { parseGIF, decompressFrames } from 'https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm';
-        window.parseGIF = parseGIF;
-        window.decompressFrames = decompressFrames;
-    </script>
+    <script src="libs/pako.min.js"></script>
+    <script src="libs/UPNG.js"></script>
+    <script src="libs/gifuct-js.min.js"></script>
+    <script src="libs/gif.js"></script>
     <style>
         :root {
             --bg-color: #0a0a0a;
@@ -379,7 +374,7 @@
     <div class="grid">
         <div class="sidebar">
             <h3 style="margin-top:0; letter-spacing: 2px; text-transform: uppercase; font-size: 18px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">ANIMaker</h3>
-            
+
             <div class="section">
                 <div class="drop-row">
                     <div id="dzBg" class="drop-zone">ВЫБРАТЬ ФОН (опционально)</div>
@@ -434,11 +429,11 @@
             <button class="btn btn-build" id="buildBtn" disabled>СОЗДАТЬ APNG</button>
             <button class="btn btn-build" id="gifBtn" disabled onclick="createGIF()">СОЗДАТЬ GIF (в починке)</button>
             <button class="btn btn-build" id="spriteBtn" disabled onclick="createSprite()">СОЗДАТЬ СПРАЙТ</button>
-            
+
             <div id="loaderStatus">LOADING...</div>
             <div id="status"></div>
         </div>
-        
+
         <div class="main">
             <div id="workArea">
                 <canvas id="bgCanvasPreview"></canvas>
@@ -463,6 +458,8 @@
 <div id="toastContainer"></div>
 
 <script>
+    const { parseGIF, decompressFrames } = gifuct;
+
     let bgImg = null;
     let bgMode = "behind";
     let loadedFrames = [];
@@ -478,7 +475,7 @@
 
     function showToast(message, type = 'error') {
         const container = document.getElementById('toastContainer');
-        
+
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
         toast.innerHTML = `
@@ -549,6 +546,7 @@
             updateCanvasSize();
             if (!animationTimer) startPreviewLoop();
         } catch (e) {
+            console.error('Ошибка загрузки фона', e);
             showToast("Ошибка загрузки фона", "error");
         }
         loader.style.display = "none";
@@ -614,7 +612,9 @@
                             handled = true;
                             successCount++;
                         }
-                    } catch (e) {}
+                    } catch (e) {
+                        console.warn('Не удалось разобрать GIF, пробую как обычную картинку', file.name, e);
+                    }
                 }
 
                 if (!handled) {
@@ -636,8 +636,8 @@
                         }
                         successCount++;
                     } catch (e) {
-                        const url = URL.createObjectURL(file);
-                        const img = await loadImage(url);
+                        // запасной путь: обычная загрузка картинки браузером (JPG, WebP и т.п.)
+                        const img = await loadImage(file);
                         const displayName = file.name.substring(0, file.name.lastIndexOf('.'));
 
                         loadedFrames.push({
@@ -650,7 +650,7 @@
                     }
                 }
             } catch (err) {
-                console.error(`Ошибка с файлом ${file.name}`);
+                console.error(`Ошибка с файлом ${file.name}`, err);
                 showToast(`Ошибка загрузки файла: ${file.name}`, "error");
             }
         }
@@ -902,6 +902,7 @@
                 showToast("Спрайт успешно создан", "success");
             }, 'image/png');
         } catch (e) {
+            console.error(e);
             showToast("Ошибка создания спрайта", "error");
         }
     }
@@ -922,7 +923,7 @@
 
     async function createGIF() {
         try {
-            const workerUrl = 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js';
+            const workerUrl = 'libs/gif.worker.js';
             const workerResp = await fetch(workerUrl);
             const workerCode = await workerResp.text();
             const workerBlob = new Blob([workerCode], { type: 'application/javascript' });
@@ -959,9 +960,10 @@
     }
 
     function loadImage(file) {
-        return new Promise(res => {
+        return new Promise((res, rej) => {
             const img = new Image();
             img.onload = () => res(img);
+            img.onerror = rej;
             img.src = URL.createObjectURL(file);
         });
     }
@@ -972,6 +974,7 @@
             displayResult(resBuf, "output_optimized.png");
             showToast("APNG оптимизирован", "success");
         } catch (e) {
+            console.error(e);
             showToast("Ошибка оптимизации APNG", "error");
         }
     }
